@@ -1,36 +1,33 @@
-import requests
+import os
+from pathlib import Path
 
 
-def mark_checked(base: str, ref: int, mark: str) -> bool:
-    r = requests.post(
-        f"{base.rstrip('/')}/marks",
-        json={"ref": ref, "mark": mark},
-        timeout=5,
-    )
-    if r.status_code == 204:
-        return True
-    if r.status_code == 404:
-        return False
-    r.raise_for_status()
-    return False
+def rename_batch(root: str, apply: bool = False) -> list[tuple[str, str]]:
+  root_path = Path(root)
+  if not root_path.exists():
+    raise FileNotFoundError(f"Каталог не найден: {root}")
 
+  entries = sorted(os.listdir(root_path))
+  plan = []
 
-if __name__ == "__main__":
-    from unittest.mock import Mock, patch
+  for entry in entries:
+    file_path = root_path / entry
+    if file_path.is_file() and not file_path.is_symlink():
+      if entry.lower().endswith(".turn") and not entry.startswith("dice-"):
+        new_name = f"dice-{entry}"
+        plan.append((entry, new_name))
 
-    resp_204 = Mock()
-    resp_204.status_code = 204
-    resp_204.json.side_effect = AssertionError("r.json() should not be called")
+  for _, new_name in plan:
+    if (root_path / new_name).exists():
+      raise FileExistsError(f"Файл назначения уже занят: {new_name}")
 
-    with patch(f"{__name__}.requests.post", return_value=resp_204) as mock_post:
-        assert mark_checked("http://localhost:8000", 408, "осмотрено") is True
-        assert mock_post.call_count == 1
-        assert mock_post.call_args.kwargs["json"] == {"ref": 408, "mark": "осмотрено"}
+  if apply:
+    for old_name, new_name in plan:
+      (root_path / old_name).rename(root_path / new_name)
 
-    resp_404 = Mock()
-    resp_404.status_code = 404
+  return plan
 
-    with patch(f"{__name__}.requests.post", return_value=resp_404):
-        assert mark_checked("http://localhost:8000", 999, "осмотрено") is False
-
-    print("Задача 4: ОК")
+try:
+  rename_batch("non_existent_dir")
+except FileNotFoundError:
+  print("Ошибка отсутствия каталога обработана верно!")

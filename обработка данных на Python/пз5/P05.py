@@ -1,54 +1,23 @@
-import json
-import threading
-from http.server import BaseHTTPRequestHandler, HTTPServer
-import requests
+import os
 
 
-def asset_size(base: str, key: str) -> int | None:
-    r = requests.head(f"{base.rstrip('/')}/assets/{key}", timeout=5)
-    if r.status_code == 200:
-        return int(r.headers["Content-Length"])
-    if r.status_code == 404:
-        return None
-    if r.status_code == 403:
-        raise PermissionError()
-    r.raise_for_status()
-    return None
+def read_limit() -> int:
+  val = os.environ.get("DICE_JOBS")
+  if val is None:
+    return 1
 
+  val = val.strip()
+  if not val.isdigit():
+    raise ValueError("Допустимы только цифры от 0 до 9")
 
-if __name__ == "__main__":
-    class Handler(BaseHTTPRequestHandler):
-        def log_message(self, format, *args):
-            pass
+  num = int(val)
+  if not (1 <= num <= 13):
+    raise ValueError("Значение вне диапазона от 1 до 13")
 
-        def do_HEAD(self):
-            if self.path == "/assets/estimate.pdf":
-                self.send_response(200)
-                self.send_header("Content-Length", "11264")
-                self.end_headers()
-            elif self.path == "/assets/empty.pdf":
-                self.send_response(200)
-                self.send_header("Content-Length", "0")
-                self.end_headers()
-            elif self.path == "/assets/missing.pdf":
-                self.send_response(404)
-                self.end_headers()
-            elif self.path == "/assets/secret.pdf":
-                self.send_response(403)
-                self.end_headers()
+  return num
 
-    server = HTTPServer(("127.0.0.1", 0), Handler)
-    base = f"http://127.0.0.1:{server.server_address[1]}"
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+os.environ.pop("DICE_JOBS", None)
+print(read_limit() == 1)
 
-    assert asset_size(base, "estimate.pdf") == 11264
-    assert asset_size(base, "empty.pdf") is None
-    assert asset_size(base, "missing.pdf") is None
-    try:
-        asset_size(base, "secret.pdf")
-        assert False
-    except PermissionError:
-        pass
-
-    server.shutdown()
-    print("Задача 5: ОК")
+os.environ["DICE_JOBS"] = " 03 "
+print(read_limit() == 3)
